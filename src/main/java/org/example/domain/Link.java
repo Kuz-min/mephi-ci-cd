@@ -1,16 +1,15 @@
-package org.example;
+package org.example.domain;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 public final class Link {
     private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https");
 
     private final String code;
     private final URI originalUri;
-    private final UUID ownerId;
     private final Instant createdAt;
     private final Instant expiresAt;
     private final Integer maxVisits;
@@ -18,25 +17,29 @@ public final class Link {
 
     public Link(String code,
                 URI originalUri,
-                UUID ownerId,
                 Instant createdAt,
                 Instant expiresAt,
                 Integer maxVisits) {
-        if (originalUri.getScheme() == null || !ALLOWED_SCHEMES.contains(originalUri.getScheme().toLowerCase())) {
-            throw new RuntimeException("URL должен использовать схему http или https");
+        if (originalUri == null) {
+            throw new IllegalArgumentException("URL обязателен");
+        }
+
+        if (originalUri.getScheme() == null
+                || !ALLOWED_SCHEMES.contains(originalUri.getScheme().toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("URL должен использовать схему http или https");
         }
 
         if (originalUri.getHost() == null || originalUri.getHost().isBlank()) {
-            throw new RuntimeException("URL должен содержать хост");
+            throw new IllegalArgumentException("URL должен содержать хост");
         }
 
         if (maxVisits != null && maxVisits <= 0) {
-            throw new RuntimeException("Количество переходов по ссылке должен быть положительным числом или отсутствовать");
+            throw new IllegalArgumentException(
+                    "Количество переходов по ссылке должно быть положительным числом или отсутствовать");
         }
 
         this.code = code;
         this.originalUri = originalUri;
-        this.ownerId = ownerId;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
         this.maxVisits = maxVisits;
@@ -51,10 +54,6 @@ public final class Link {
         return originalUri;
     }
 
-    public UUID getOwnerId() {
-        return ownerId;
-    }
-
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -67,30 +66,29 @@ public final class Link {
         return maxVisits;
     }
 
-    public int getVisitCount() {
+    public synchronized int getVisitCount() {
         return visitCount;
     }
 
-    public boolean isExpirationReached(Instant now) {
+    public boolean isExpired(Instant now) {
         return !now.isBefore(expiresAt);
     }
 
-    public boolean isLimitReached() {
+    public synchronized boolean isLimitReached() {
         return maxVisits != null && visitCount >= maxVisits;
     }
 
-    public synchronized void visit(LinkRequest request) {
-        if (isLimitReached()) {
-            request.setResult(LinkRequest.RequestResult.LIMIT_REACHED, null);
-            return;
-        }
-
-        if (isExpirationReached(request.getCreatedAt())) {
-            request.setResult(LinkRequest.RequestResult.EXPIRATION_REACHED, null);
-            return;
+    /**
+     * Увеличивает счётчик переходов, только если ссылка ещё доступна.
+     *
+     * @return {@code true}, если переход разрешён и учтён
+     */
+    public synchronized boolean tryVisit(Instant now) {
+        if (isExpired(now) || isLimitReached()) {
+            return false;
         }
 
         visitCount++;
-        request.setResult(LinkRequest.RequestResult.SUCCESS, originalUri);
+        return true;
     }
 }
