@@ -20,7 +20,7 @@ jobs:
           java-version: '22'
           cache: maven
 
-      - name: Run test with Maven
+      - name: Run test with maven
         run: mvn --batch-mode test
 
   build:
@@ -40,7 +40,7 @@ jobs:
           java-version: '22'
           cache: maven
 
-      - name: Run build with Maven
+      - name: Run build with maven
         run: mvn --batch-mode clean package -DskipTests
 
       - name: Upload build artifact
