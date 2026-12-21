@@ -5,9 +5,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Доменная модель короткой ссылки.
- */
+/** Доменная модель короткой ссылки. */
 public final class Link {
   private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https");
 

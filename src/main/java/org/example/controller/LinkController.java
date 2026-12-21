@@ -10,9 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * REST-контроллер для создания коротких ссылок и перенаправления по ним.
- */
+/** REST-контроллер для создания коротких ссылок и перенаправления по ним. */
 @RestController
 public class LinkController {
   private final LinkService linkService;

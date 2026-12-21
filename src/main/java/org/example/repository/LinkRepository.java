@@ -3,9 +3,7 @@ package org.example.repository;
 import java.util.Optional;
 import org.example.domain.Link;
 
-/**
- * Репозиторий коротких ссылок.
- */
+/** Репозиторий коротких ссылок. */
 public interface LinkRepository {
   void save(Link link);
 

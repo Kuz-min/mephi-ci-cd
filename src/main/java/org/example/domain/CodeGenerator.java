@@ -4,9 +4,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import org.springframework.stereotype.Component;
 
-/**
- * Генератор случайных кодов коротких ссылок.
- */
+/** Генератор случайных кодов коротких ссылок. */
 @Component
 public final class CodeGenerator {
   // 6 случайных байт = 8 base64-символов

@@ -10,9 +10,7 @@ import org.example.repository.LinkRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/**
- * Сервис создания коротких ссылок и переходов по ним.
- */
+/** Сервис создания коротких ссылок и переходов по ним. */
 @Service
 public class LinkService {
   private final LinkRepository linkRepository;
@@ -93,9 +91,7 @@ public class LinkService {
    */
   public record VisitResult(VisitStatus status, URI redirectUri) {}
 
-  /**
-   * Статус перехода по короткой ссылке.
-   */
+  /** Статус перехода по короткой ссылке. */
   public enum VisitStatus {
     SUCCESS,
     NOT_FOUND,
