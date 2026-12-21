@@ -1,11 +1,11 @@
 name: Pipeline T1
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "t2" ]
 
 jobs:
-  test:
-    name: Unit-test
+  static-analysis:
+    name: Static Analysis & Linting
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository code
@@ -13,11 +13,31 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Set up JDK 27
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '27'
+          java-version: '25'
+          cache: maven
+
+      - name: Run Spotless & Checkstyle
+        run: mvn -B spotless:check checkstyle:check
+
+  unit-tests:
+    name: Unit-tests
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
           cache: maven
 
       - name: Run test with maven
@@ -25,7 +45,7 @@ jobs:
 
   build:
     name: Build and upload
-    needs: test
+    needs: unit-tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository code
@@ -33,11 +53,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Set up JDK 27
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '27'
+          java-version: '25'
           cache: maven
 
       - name: Run build with maven

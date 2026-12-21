@@ -1,73 +1,75 @@
 package org.example.service;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Duration;
+import java.time.Instant;
 import org.example.domain.CodeGenerator;
 import org.example.domain.Link;
 import org.example.repository.LinkRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.time.Duration;
-import java.time.Instant;
-
+/**
+ *
+ */
 @Service
 public class LinkService {
-    private final LinkRepository linkRepository;
-    private final CodeGenerator codeGenerator;
-    private final Duration expirationDelay;
+  private final LinkRepository linkRepository;
+  private final CodeGenerator codeGenerator;
+  private final Duration expirationDelay;
 
-    public LinkService(LinkRepository linkRepository,
-                       CodeGenerator codeGenerator,
-                       @Value("${LINK_EXPIRATION_DELAY:PT24H}") Duration expirationDelay) {
-        this.linkRepository = linkRepository;
-        this.codeGenerator = codeGenerator;
-        this.expirationDelay = expirationDelay;
+  public LinkService(
+      LinkRepository linkRepository,
+      CodeGenerator codeGenerator,
+      @Value("${LINK_EXPIRATION_DELAY:PT24H}") Duration expirationDelay) {
+    this.linkRepository = linkRepository;
+    this.codeGenerator = codeGenerator;
+    this.expirationDelay = expirationDelay;
+  }
+
+  public Link create(String url, Integer maxVisits) {
+    if (url == null || url.isBlank()) {
+      throw new IllegalArgumentException("URL обязателен");
     }
 
-    public Link create(String url, Integer maxVisits) {
-        if (url == null || url.isBlank()) {
-            throw new IllegalArgumentException("URL обязателен");
-        }
-
-        URI originalUri;
-        try {
-            originalUri = new URI(url);
-        } catch (URISyntaxException exception) {
-            throw new IllegalArgumentException("Некорректный URL: " + url, exception);
-        }
-
-        String code;
-        do {
-            code = codeGenerator.next();
-        } while (linkRepository.existsByCode(code));
-
-        var now = Instant.now();
-        var link = new Link(code, originalUri, now, now.plus(expirationDelay), maxVisits);
-        linkRepository.save(link);
-        return link;
+    URI originalUri;
+    try {
+      originalUri = new URI(url);
+    } catch (URISyntaxException exception) {
+      throw new IllegalArgumentException("Некорректный URL: " + url, exception);
     }
 
-    public VisitResult visit(String code) {
-        var link = linkRepository.findByCode(code).orElse(null);
+    String code;
+    do {
+      code = codeGenerator.next();
+    } while (linkRepository.existsByCode(code));
 
-        if (link == null) {
-            return new VisitResult(VisitStatus.NOT_FOUND, null);
-        }
+    var now = Instant.now();
+    var link = new Link(code, originalUri, now, now.plus(expirationDelay), maxVisits);
+    linkRepository.save(link);
+    return link;
+  }
 
-        if (!link.tryVisit(Instant.now())) {
-            return new VisitResult(VisitStatus.UNAVAILABLE, null);
-        }
+  public VisitResult visit(String code) {
+    var link = linkRepository.findByCode(code).orElse(null);
 
-        return new VisitResult(VisitStatus.SUCCESS, link.getOriginalUri());
+    if (link == null) {
+      return new VisitResult(VisitStatus.NOT_FOUND, null);
     }
 
-    public record VisitResult(VisitStatus status, URI redirectUri) {
+    if (!link.tryVisit(Instant.now())) {
+      return new VisitResult(VisitStatus.UNAVAILABLE, null);
     }
 
-    public enum VisitStatus {
-        SUCCESS,
-        NOT_FOUND,
-        UNAVAILABLE
-    }
+    return new VisitResult(VisitStatus.SUCCESS, link.getOriginalUri());
+  }
+
+  public record VisitResult(VisitStatus status, URI redirectUri) {}
+
+  public enum VisitStatus {
+    SUCCESS,
+    NOT_FOUND,
+    UNAVAILABLE
+  }
 }

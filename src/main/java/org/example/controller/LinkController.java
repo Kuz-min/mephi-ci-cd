@@ -10,42 +10,44 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ *
+ */
 @RestController
 public class LinkController {
-    private final LinkService linkService;
-    private final String baseUrl;
+  private final LinkService linkService;
+  private final String baseUrl;
 
-    public LinkController(LinkService linkService,
-                          @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
-        this.linkService = linkService;
-        this.baseUrl = baseUrl;
-    }
+  public LinkController(
+      LinkService linkService, @Value("${app.base-url:http://localhost:8080}") String baseUrl) {
+    this.linkService = linkService;
+    this.baseUrl = baseUrl;
+  }
 
-    @PostMapping("/api/links")
-    public ResponseEntity<CreateLinkResponse> create(@RequestBody CreateLinkRequest request) {
-        var link = linkService.create(request.url(), request.maxVisits());
+  @PostMapping("/api/links")
+  public ResponseEntity<CreateLinkResponse> create(@RequestBody CreateLinkRequest request) {
+    var link = linkService.create(request.url(), request.maxVisits());
 
-        var response = new CreateLinkResponse(
-                link.getCode(),
-                baseUrl + "/" + link.getCode(),
-                link.getOriginalUri().toString(),
-                link.getExpiresAt(),
-                link.getMaxVisits()
-        );
+    var response =
+        new CreateLinkResponse(
+            link.getCode(),
+            baseUrl + "/" + link.getCode(),
+            link.getOriginalUri().toString(),
+            link.getExpiresAt(),
+            link.getMaxVisits());
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
+    return ResponseEntity.status(HttpStatus.CREATED).body(response);
+  }
 
-    @GetMapping("/{code}")
-    public ResponseEntity<Void> redirect(@PathVariable String code) {
-        var result = linkService.visit(code);
+  @GetMapping("/{code}")
+  public ResponseEntity<Void> redirect(@PathVariable String code) {
+    var result = linkService.visit(code);
 
-        return switch (result.status()) {
-            case SUCCESS -> ResponseEntity.status(HttpStatus.FOUND)
-                    .location(result.redirectUri())
-                    .build();
-            case NOT_FOUND -> ResponseEntity.notFound().build();
-            case UNAVAILABLE -> ResponseEntity.status(HttpStatus.GONE).build();
-        };
-    }
+    return switch (result.status()) {
+      case SUCCESS ->
+          ResponseEntity.status(HttpStatus.FOUND).location(result.redirectUri()).build();
+      case NOT_FOUND -> ResponseEntity.notFound().build();
+      case UNAVAILABLE -> ResponseEntity.status(HttpStatus.GONE).build();
+    };
+  }
 }
