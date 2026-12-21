@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- *
+ * Сервис создания коротких ссылок и переходов по ним.
  */
 @Service
 public class LinkService {
@@ -19,6 +19,13 @@ public class LinkService {
   private final CodeGenerator codeGenerator;
   private final Duration expirationDelay;
 
+  /**
+   * Создаёт сервис.
+   *
+   * @param linkRepository репозиторий ссылок
+   * @param codeGenerator генератор кодов
+   * @param expirationDelay срок действия ссылки
+   */
   public LinkService(
       LinkRepository linkRepository,
       CodeGenerator codeGenerator,
@@ -28,6 +35,13 @@ public class LinkService {
     this.expirationDelay = expirationDelay;
   }
 
+  /**
+   * Создаёт новую короткую ссылку.
+   *
+   * @param url исходный URL
+   * @param maxVisits максимальное число переходов или {@code null}
+   * @return созданная ссылка
+   */
   public Link create(String url, Integer maxVisits) {
     if (url == null || url.isBlank()) {
       throw new IllegalArgumentException("URL обязателен");
@@ -51,6 +65,12 @@ public class LinkService {
     return link;
   }
 
+  /**
+   * Обрабатывает переход по короткой ссылке.
+   *
+   * @param code код короткой ссылки
+   * @return результат перехода
+   */
   public VisitResult visit(String code) {
     var link = linkRepository.findByCode(code).orElse(null);
 
@@ -65,8 +85,17 @@ public class LinkService {
     return new VisitResult(VisitStatus.SUCCESS, link.getOriginalUri());
   }
 
+  /**
+   * Результат перехода по короткой ссылке.
+   *
+   * @param status статус перехода
+   * @param redirectUri адрес перенаправления
+   */
   public record VisitResult(VisitStatus status, URI redirectUri) {}
 
+  /**
+   * Статус перехода по короткой ссылке.
+   */
   public enum VisitStatus {
     SUCCESS,
     NOT_FOUND,

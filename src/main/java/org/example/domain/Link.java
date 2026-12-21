@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- *
+ * Доменная модель короткой ссылки.
  */
 public final class Link {
   private static final Set<String> ALLOWED_SCHEMES = Set.of("http", "https");
@@ -18,6 +18,15 @@ public final class Link {
   private final Integer maxVisits;
   private int visitCount;
 
+  /**
+   * Создаёт короткую ссылку и проверяет корректность параметров.
+   *
+   * @param code код короткой ссылки
+   * @param originalUri исходный адрес
+   * @param createdAt время создания
+   * @param expiresAt время истечения срока действия
+   * @param maxVisits максимальное число переходов или {@code null}
+   */
   public Link(
       String code, URI originalUri, Instant createdAt, Instant expiresAt, Integer maxVisits) {
     if (originalUri == null) {

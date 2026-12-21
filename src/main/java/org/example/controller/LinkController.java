@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- *
+ * REST-контроллер для создания коротких ссылок и перенаправления по ним.
  */
 @RestController
 public class LinkController {
@@ -24,6 +24,12 @@ public class LinkController {
     this.baseUrl = baseUrl;
   }
 
+  /**
+   * Создаёт короткую ссылку.
+   *
+   * @param request параметры запроса
+   * @return ответ с данными созданной ссылки
+   */
   @PostMapping("/api/links")
   public ResponseEntity<CreateLinkResponse> create(@RequestBody CreateLinkRequest request) {
     var link = linkService.create(request.url(), request.maxVisits());
@@ -39,6 +45,12 @@ public class LinkController {
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
+  /**
+   * Выполняет перенаправление по короткой ссылке.
+   *
+   * @param code код короткой ссылки
+   * @return ответ с перенаправлением или кодом ошибки
+   */
   @GetMapping("/{code}")
   public ResponseEntity<Void> redirect(@PathVariable String code) {
     var result = linkService.visit(code);

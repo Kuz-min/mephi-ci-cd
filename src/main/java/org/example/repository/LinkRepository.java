@@ -4,7 +4,7 @@ import java.util.Optional;
 import org.example.domain.Link;
 
 /**
- *
+ * Репозиторий коротких ссылок.
  */
 public interface LinkRepository {
   void save(Link link);

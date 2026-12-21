@@ -5,7 +5,7 @@ import java.util.Base64;
 import org.springframework.stereotype.Component;
 
 /**
- *
+ * Генератор случайных кодов коротких ссылок.
  */
 @Component
 public final class CodeGenerator {
@@ -14,6 +14,11 @@ public final class CodeGenerator {
 
   private final SecureRandom random = new SecureRandom();
 
+  /**
+   * Генерирует новый случайный код.
+   *
+   * @return код короткой ссылки
+   */
   public String next() {
     var buffer = new byte[BYTE_COUNT];
     random.nextBytes(buffer);

@@ -6,7 +6,7 @@ import org.example.domain.Link;
 import org.springframework.stereotype.Repository;
 
 /**
- *
+ * Хранилище коротких ссылок в памяти.
  */
 @Repository
 public class InMemoryLinkRepository implements LinkRepository {
