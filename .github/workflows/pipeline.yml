@@ -103,11 +103,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Run image
+      - name: Get and run image
         run: |
           docker pull "$IMAGE_REF"
           docker run -d --name app --network host "$IMAGE_REF"
-
 
       - name: E2E test
         shell: bash
