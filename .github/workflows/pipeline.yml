@@ -7,6 +7,10 @@ permissions:
   contents: read
   packages: write
 
+env:
+  JAVA_VERSION: '25'
+  REGISTRY: ghcr.io
+
 jobs:
   static-analysis:
     name: Static Analysis & Linting
@@ -21,7 +25,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '25'
+          java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
       - name: Run Spotless & Checkstyle
@@ -41,7 +45,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '25'
+          java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
       - name: Run test with maven
@@ -63,12 +67,12 @@ jobs:
         id: image
         shell: bash
         run: |
-          echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "$GITHUB_OUTPUT"
+          echo "ref=${REGISTRY}/${GITHUB_REPOSITORY,,}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "$GITHUB_OUTPUT"
 
       - name: Setup GHCR
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -76,7 +80,6 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build and upload image
-        id: build-upload
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -90,38 +93,32 @@ jobs:
     name: E2E-tests
     needs: build
     runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image-ref }}
     steps:
       - name: Setup GHCR
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Download image
-        env:
-          IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+      - name: Run image
         run: |
           docker pull "$IMAGE_REF"
-
-      - name: Run image
-        env:
-          IMAGE_REF: ${{ needs.build.outputs.image-ref }}
-        run: |
-          docker run -d \
-            --name app \
-            --network host \
-            "$IMAGE_REF"
+          docker run -d --name app --network host "$IMAGE_REF"
 
 
       - name: E2E test
         shell: bash
         run: |
           set -euo pipefail
-          
+
+          base_url="http://localhost:8080"
+
           ready=false
           for attempt in {1..30}; do
-            if curl --silent --output /dev/null --max-time 2 http://localhost:8080/; then
+            if curl --silent --output /dev/null --max-time 2 "${base_url}/"; then
               ready=true
               break
             fi
@@ -135,7 +132,7 @@ jobs:
 
           original_url="https://example.com"
           create_response="$(curl --silent --show-error --fail \
-            --request POST http://localhost:8080/api/links \
+            --request POST "${base_url}/api/links" \
             --header 'Content-Type: application/json' \
             --data "{\"url\":\"${original_url}\"}")"
           echo "Ответ на создание ссылки: ${create_response}"
@@ -149,7 +146,7 @@ jobs:
           headers="$(mktemp)"
           http_code="$(curl --silent --show-error --output /dev/null \
             --dump-header "$headers" --write-out '%{http_code}' \
-            "http://localhost:8080/${code}")"
+            "${base_url}/${code}")"
           location="$(grep -i '^location:' "$headers" | tr -d '\r' | awk '{print $2}' || true)"
           rm -f "$headers"
 
@@ -182,11 +179,13 @@ jobs:
     name: Set tags
     needs: [build, e2e-tests]
     runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image-ref }}
     steps:
       - name: Setup GHCR
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -194,13 +193,10 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Set tag
-        env:
-          IMAGE_REF: ${{ needs.build.outputs.image-ref }}
         run: |
           set -euo pipefail
-          rc_ref="ghcr.io/${GITHUB_REPOSITORY,,}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
-          source_ref="${IMAGE_REF%@*}"
-          docker buildx imagetools create --tag "$rc_ref" "$source_ref"
+          rc_ref="${REGISTRY}/${GITHUB_REPOSITORY,,}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
+          docker buildx imagetools create --tag "$rc_ref" "$IMAGE_REF"
 
 
 
