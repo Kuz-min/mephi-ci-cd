@@ -1,4 +1,4 @@
 package org.example.controller;
 
-public record ErrorResponse(String error) {
-}
+/** Ответ с описанием ошибки. */
+public record ErrorResponse(String error) {}

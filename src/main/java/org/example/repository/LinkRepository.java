@@ -1,13 +1,13 @@
 package org.example.repository;
 
+import java.util.Optional;
 import org.example.domain.Link;
 
-import java.util.Optional;
-
+/** Репозиторий коротких ссылок. */
 public interface LinkRepository {
-    void save(Link link);
+  void save(Link link);
 
-    Optional<Link> findByCode(String code);
+  Optional<Link> findByCode(String code);
 
-    boolean existsByCode(String code);
+  boolean existsByCode(String code);
 }

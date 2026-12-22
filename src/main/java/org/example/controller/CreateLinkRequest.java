@@ -1,4 +1,4 @@
 package org.example.controller;
 
-public record CreateLinkRequest(String url, Integer maxVisits) {
-}
+/** Запрос на создание короткой ссылки. */
+public record CreateLinkRequest(String url, Integer maxVisits) {}

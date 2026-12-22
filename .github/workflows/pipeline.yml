@@ -1,51 +1,209 @@
-name: Pipeline T1
+name: Pipeline T3
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "t3" ]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  JAVA_VERSION: '25'
+  REGISTRY: ghcr.io
 
 jobs:
-  test:
-    name: Unit-test
+  static-analysis:
+    name: Static Analysis & Linting
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
-      - name: Set up JDK 27
-        uses: actions/setup-java@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '27'
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Run Spotless & Checkstyle
+        run: mvn -B spotless:check checkstyle:check
+
+  unit-tests:
+    name: Unit-tests
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
           cache: maven
 
       - name: Run test with maven
         run: mvn --batch-mode test
 
   build:
-    name: Build and upload
-    needs: test
+    name: Build and upload image
+    needs: unit-tests
     runs-on: ubuntu-latest
+    outputs:
+      image-ref: ${{ steps.image.outputs.ref }}
     steps:
       - name: Checkout repository code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
-      - name: Set up JDK 27
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '27'
-          cache: maven
+      - name: Setup output
+        id: image
+        shell: bash
+        run: |
+          echo "ref=${REGISTRY}/${GITHUB_REPOSITORY,,}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "$GITHUB_OUTPUT"
 
-      - name: Run build with maven
-        run: mvn --batch-mode clean package -DskipTests
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+      - name: Setup GHCR
+        uses: docker/login-action@v3
         with:
-          name: java-application-jar
-          path: target/*.jar
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup docker
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and upload image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ${{ steps.image.outputs.ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  e2e-tests:
+    name: E2E-tests
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+    steps:
+      - name: Setup GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get and run image
+        run: |
+          docker pull "$IMAGE_REF"
+          docker run -d --name app --network host "$IMAGE_REF"
+
+      - name: E2E test
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          base_url="http://localhost:8080"
+
+          ready=false
+          for attempt in {1..30}; do
+            if curl --silent --output /dev/null --max-time 2 "${base_url}/"; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$ready" != true ]; then
+            echo "E2E test error: приложение не запустилось" >&2
+            exit 1
+          fi
+
+          original_url="https://example.com"
+          create_response="$(curl --silent --show-error --fail \
+            --request POST "${base_url}/api/links" \
+            --header 'Content-Type: application/json' \
+            --data "{\"url\":\"${original_url}\"}")"
+          echo "Ответ на создание ссылки: ${create_response}"
+
+          code="$(printf '%s' "$create_response" | python3 -c 'import json, sys; print(json.load(sys.stdin)["code"])')"
+          if [ -z "$code" ]; then
+            echo "E2E test error: не удалось получить код короткой ссылки" >&2
+            exit 1
+          fi
+
+          headers="$(mktemp)"
+          http_code="$(curl --silent --show-error --output /dev/null \
+            --dump-header "$headers" --write-out '%{http_code}' \
+            "${base_url}/${code}")"
+          location="$(grep -i '^location:' "$headers" | tr -d '\r' | awk '{print $2}' || true)"
+          rm -f "$headers"
+
+          if [ "$http_code" != "302" ]; then
+            echo "E2E test error: ожидался статус 302, получен ${http_code}" >&2
+            exit 1
+          fi
+
+          if [ "$location" != "$original_url" ]; then
+            echo "E2E test error: ожидался редирект на ${original_url}, получен ${location}" >&2
+            exit 1
+          fi
+
+          echo "E2E test passed: ${code} -> ${location}"
+
+      - name: Save logs
+        if: always()
+        run: docker logs app > container.log 2>&1 || true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: container-log
+          path: container.log
+          if-no-files-found: warn
           retention-days: 7
+
+  tags:
+    name: Set tags
+    needs: [build, e2e-tests]
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+    steps:
+      - name: Setup GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup docker
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set tag
+        run: |
+          set -euo pipefail
+          rc_ref="${REGISTRY}/${GITHUB_REPOSITORY,,}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
+          docker buildx imagetools create --tag "$rc_ref" "$IMAGE_REF"
+
+
+
+
+
+
+
+
+
+
+
