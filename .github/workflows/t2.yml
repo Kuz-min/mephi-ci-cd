@@ -90,7 +90,7 @@ jobs:
           name: java-application
           path: target
 
-      - name: E2E test 1
+      - name: E2E test
         shell: bash
         run: |
           set -euo pipefail
@@ -117,7 +117,7 @@ jobs:
 
           if [ "$ready" != true ]; then
             cat app.log
-            echo "E2E test 1 error: приложение не запустилось" >&2
+            echo "E2E test error: приложение не запустилось" >&2
             exit 1
           fi
 
@@ -130,7 +130,7 @@ jobs:
 
           code="$(printf '%s' "$create_response" | python3 -c 'import json, sys; print(json.load(sys.stdin)["code"])')"
           if [ -z "$code" ]; then
-            echo "E2E test 1 error: не удалось получить код короткой ссылки" >&2
+            echo "E2E test error: не удалось получить код короткой ссылки" >&2
             exit 1
           fi
 
@@ -142,18 +142,18 @@ jobs:
           rm -f "$headers"
 
           if [ "$http_code" != "302" ]; then
-            echo "E2E test 1 error: ожидался статус 302, получен ${http_code}" >&2
+            echo "E2E test error: ожидался статус 302, получен ${http_code}" >&2
             cat app.log
             exit 1
           fi
 
           if [ "$location" != "$original_url" ]; then
-            echo "E2E test 1 error: ожидался редирект на ${original_url}, получен ${location}" >&2
+            echo "E2E test error: ожидался редирект на ${original_url}, получен ${location}" >&2
             cat app.log
             exit 1
           fi
 
-          echo "E2E test 1 passed: ${code} -> ${location}"
+          echo "E2E test passed: ${code} -> ${location}"
 
       - name: Сохраняем лог после E2E тестов
         if: always()
