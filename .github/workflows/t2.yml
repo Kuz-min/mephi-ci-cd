@@ -66,6 +66,75 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: java-application-jar
+          name: java-application
           path: target/*.jar
           retention-days: 7
+
+  e2e-tests:
+    name: E2E-tests
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: maven
+
+      - name: Директория для JAR
+        run: mkdir -p target
+
+      - name: Скачать собранный JAR
+        uses: actions/dounload-artifact@v4
+        with:
+          name: java-application
+          path: target
+
+      - name: E2E test 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          
+          java -jar target/java-application.jar > app.log 2>&1 &
+          app_pid=$!
+          
+          trap 'kill "app_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for attempt in {1..30}; do
+            if curl --silent --fail http:// > e2e-test-1.json; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          
+          if [ "$ready" != true ]; then
+            cat app.log
+            echo "E2E test 1 error" >&2
+            exit 1
+          fi
+
+      - name: Сохраняем лог после E2E тестов
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-log
+          path: app.log
+          if-no-files-found: warn
+          retention-days: 7
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
