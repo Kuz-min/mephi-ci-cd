@@ -63,7 +63,7 @@ jobs:
         id: image
         shell: bash
         run: |
-          echo "ref=ghcr.io/${GITHUB_REPOSITORY}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "%{GITHUB_OUTPUT}"
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "$GITHUB_OUTPUT"
 
       - name: Setup GHCR
         uses: docker/login-action@v3
@@ -129,7 +129,6 @@ jobs:
           done
 
           if [ "$ready" != true ]; then
-            cat app.log
             echo "E2E test error: приложение не запустилось" >&2
             exit 1
           fi
@@ -156,13 +155,11 @@ jobs:
 
           if [ "$http_code" != "302" ]; then
             echo "E2E test error: ожидался статус 302, получен ${http_code}" >&2
-            cat app.log
             exit 1
           fi
 
           if [ "$location" != "$original_url" ]; then
             echo "E2E test error: ожидался редирект на ${original_url}, получен ${location}" >&2
-            cat app.log
             exit 1
           fi
 
@@ -201,7 +198,7 @@ jobs:
           IMAGE_REF: ${{ needs.build.outputs.image-ref }}
         run: |
           set -euo pipefail
-          rc_ref="ghcr.io/${GITHUB_REPOSITORY}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
+          rc_ref="ghcr.io/${GITHUB_REPOSITORY,,}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
           source_ref="${IMAGE_REF%@*}"
           docker buildx imagetools create --tag "$rc_ref" "$source_ref"
 
