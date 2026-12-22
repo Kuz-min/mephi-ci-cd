@@ -1,7 +1,7 @@
-name: Pipeline T2
+name: Pipeline T3
 on:
   push:
-    branches: [ "master", "t2" ]
+    branches: [ "master", "t3" ]
 
 permissions:
   contents: read
@@ -47,111 +47,78 @@ jobs:
       - name: Run test with maven
         run: mvn --batch-mode test
 
-
-
-new-build:
-  name: Build and upload image
-  needs: unit-tests
-  runs-on: ubuntu-latest
-  outputs:
-    image-ref: ${{ steps.image.outputs.ref }}
-    digest: ${{ steps.image.outputs.digest }}
-  steps:
-    - name: Checkout repository code
-      uses: actions/checkout@v5
-      with:
-        fetch-depth: 1
-
-    - name: Setup output
-      id: image
-      shell: bash
-      run: |
-        echo "ref=ghcr.io/${GITHUB_REPOSITORY}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "%{GITHUB_OUTPUT}"
-
-    - name: Setup GHCR
-      uses: docker/login-action@v3
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Setup docker
-      uses: docker/setup-buildx-action@v3
-
-    - name: Build and upload
-      id: build
-      uses: docker/build-push-action@v6
-      with:
-        context: .
-        file: Dockerfile
-        push: true
-        tags: ${{ steps.image.outputs.ref }}
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
-
   build:
-    name: Build and upload
+    name: Build and upload image
     needs: unit-tests
     runs-on: ubuntu-latest
+    outputs:
+      image-ref: ${{ steps.image.outputs.ref }}
     steps:
       - name: Checkout repository code
         uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
-      - name: Set up JDK 25
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '25'
-          cache: maven
+      - name: Setup output
+        id: image
+        shell: bash
+        run: |
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY}:${GITHUB_RUN_NUMBER}-SNAPSHOT" >> "%{GITHUB_OUTPUT}"
 
-      - name: Run build with maven
-        run: mvn --batch-mode clean package -DskipTests
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v5
+      - name: Setup GHCR
+        uses: docker/login-action@v3
         with:
-          name: java-application
-          path: target/*.jar
-          retention-days: 7
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup docker
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and upload image
+        id: build-upload
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ${{ steps.image.outputs.ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   e2e-tests:
     name: E2E-tests
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Set up JDK 25
-        uses: actions/setup-java@v5
+      - name: Setup GHCR
+        uses: docker/login-action@v3
         with:
-          distribution: 'temurin'
-          java-version: '25'
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Директория для JAR
-        run: mkdir -p target
+      - name: Download image
+        env:
+          IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+        run: |
+          docker pull "$IMAGE_REF"
 
-      - name: Скачать собранный JAR
-        uses: actions/download-artifact@v5
-        with:
-          name: java-application
-          path: target
+      - name: Run image
+        env:
+          IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+        run: |
+          docker run -d \
+            --name app \
+            --network host \
+            "$IMAGE_REF"
+
 
       - name: E2E test
         shell: bash
         run: |
           set -euo pipefail
-
-          jar_file="$(find target -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' -print -quit)"
-          if [ -z "$jar_file" ]; then
-            echo "Собранный JAR не найден в target" >&2
-            exit 1
-          fi
-
-          java -jar "$jar_file" > app.log 2>&1 &
-          app_pid=$!
-
-          trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
-
+          
           ready=false
           for attempt in {1..30}; do
             if curl --silent --output /dev/null --max-time 2 http://localhost:8080/; then
@@ -201,18 +168,42 @@ new-build:
 
           echo "E2E test passed: ${code} -> ${location}"
 
-      - name: Сохраняем лог после E2E тестов
+      - name: Save logs
+        if: always()
+        run: docker logs app > container.log 2>&1 || true
+
+      - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: app-log
-          path: app.log
+          name: container-log
+          path: container.log
           if-no-files-found: warn
           retention-days: 7
 
+  tags:
+    name: Set tags
+    needs: [build, e2e-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Setup docker
+        uses: docker/setup-buildx-action@v3
 
-
+      - name: Set tag
+        env:
+          IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+        run: |
+          set -euo pipefail
+          rc_ref="ghcr.io/${GITHUB_REPOSITORY}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
+          source_ref="${IMAGE_REF%@*}"
+          docker buildx imagetools create --tag "$rc_ref" "$source_ref"
 
 
 
