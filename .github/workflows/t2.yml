@@ -1,4 +1,4 @@
-name: Pipeline T1
+name: Pipeline T2
 on:
   push:
     branches: [ "master", "t2" ]
@@ -80,13 +80,12 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '25'
-          cache: maven
 
       - name: Директория для JAR
         run: mkdir -p target
 
       - name: Скачать собранный JAR
-        uses: actions/dounload-artifact@v4
+        uses: actions/download-artifact@v4
         with:
           name: java-application
           path: target
@@ -95,28 +94,69 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          
-          java -jar target/java-application.jar > app.log 2>&1 &
+
+          jar_file="$(find target -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' -print -quit)"
+          if [ -z "$jar_file" ]; then
+            echo "Собранный JAR не найден в target" >&2
+            exit 1
+          fi
+
+          java -jar "$jar_file" > app.log 2>&1 &
           app_pid=$!
-          
-          trap 'kill "app_pid" 2>/dev/null || true' EXIT
+
+          trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
 
           ready=false
           for attempt in {1..30}; do
-            if curl --silent --fail http:// > e2e-test-1.json; then
+            if curl --silent --output /dev/null --max-time 2 http://localhost:8080/; then
               ready=true
               break
             fi
             sleep 2
           done
-          
+
           if [ "$ready" != true ]; then
             cat app.log
-            echo "E2E test 1 error" >&2
+            echo "E2E test 1 error: приложение не запустилось" >&2
             exit 1
           fi
 
+          original_url="https://example.com"
+          create_response="$(curl --silent --show-error --fail \
+            --request POST http://localhost:8080/api/links \
+            --header 'Content-Type: application/json' \
+            --data "{\"url\":\"${original_url}\"}")"
+          echo "Ответ на создание ссылки: ${create_response}"
+
+          code="$(printf '%s' "$create_response" | python3 -c 'import json, sys; print(json.load(sys.stdin)["code"])')"
+          if [ -z "$code" ]; then
+            echo "E2E test 1 error: не удалось получить код короткой ссылки" >&2
+            exit 1
+          fi
+
+          headers="$(mktemp)"
+          http_code="$(curl --silent --show-error --output /dev/null \
+            --dump-header "$headers" --write-out '%{http_code}' \
+            "http://localhost:8080/${code}")"
+          location="$(grep -i '^location:' "$headers" | tr -d '\r' | awk '{print $2}' || true)"
+          rm -f "$headers"
+
+          if [ "$http_code" != "302" ]; then
+            echo "E2E test 1 error: ожидался статус 302, получен ${http_code}" >&2
+            cat app.log
+            exit 1
+          fi
+
+          if [ "$location" != "$original_url" ]; then
+            echo "E2E test 1 error: ожидался редирект на ${original_url}, получен ${location}" >&2
+            cat app.log
+            exit 1
+          fi
+
+          echo "E2E test 1 passed: ${code} -> ${location}"
+
       - name: Сохраняем лог после E2E тестов
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-log
