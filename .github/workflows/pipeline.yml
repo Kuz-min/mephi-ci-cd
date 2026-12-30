@@ -1,7 +1,7 @@
 name: Pipeline T3
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "t4" ]
 
 permissions:
   contents: read
@@ -85,6 +85,7 @@ jobs:
           context: .
           file: Dockerfile
           push: true
+          provenance: false
           tags: ${{ steps.image.outputs.ref }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
