@@ -6,28 +6,6 @@
       - "deploy_image_tag | length > 0"
     fail_msg: "deploy_image and deploy_image_tag must be defined"
 
-- name: Log in to container registry
-  ansible.builtin.shell:
-    cmd: |
-      set -o pipefail
-      printf '%s' "$REGISTRY_PASSWORD" | docker login "{{ deploy_registry }}" --username "{{ deploy_registry_username }}" --password-stdin
-    executable: /bin/bash
-  environment:
-    REGISTRY_PASSWORD: "{{ deploy_registry_password }}"
-  when:
-    - deploy_registry_username | length > 0
-    - deploy_registry_password | length > 0
-  no_log: true
-  changed_when: false
-
-- name: Pull application image
-  ansible.builtin.command:
-    argv:
-      - docker
-      - pull
-      - "{{ deploy_image }}"
-  changed_when: false
-
 - name: Inspect existing container
   ansible.builtin.command:
     argv:
@@ -66,6 +44,30 @@
 - name: Check whether running container already uses the new image tag
   ansible.builtin.set_fact:
     container_up_to_date: "{{ container_running | bool and running_image_tag == deploy_image_tag }}"
+
+- name: Log in to container registry
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      printf '%s' "$REGISTRY_PASSWORD" | docker login "{{ deploy_registry }}" --username "{{ deploy_registry_username }}" --password-stdin
+    executable: /bin/bash
+  environment:
+    REGISTRY_PASSWORD: "{{ deploy_registry_password }}"
+  when:
+    - not (container_up_to_date | bool)
+    - deploy_registry_username | length > 0
+    - deploy_registry_password | length > 0
+  no_log: true
+  changed_when: false
+
+- name: Pull application image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - pull
+      - "{{ deploy_image }}"
+  when: not (container_up_to_date | bool)
+  changed_when: false
 
 - name: Stop running container with a different image tag
   ansible.builtin.command:
