@@ -1,0 +1,16 @@
+---
+- name: Deploy short-link-service to VPS
+  hosts: vps
+  gather_facts: false
+  vars:
+    ansible_host: "{{ lookup('env', 'DEPLOY_ADDRESS') }}"
+    ansible_port: "{{ lookup('env', 'DEPLOY_PORT') | int }}"
+    ansible_user: "{{ lookup('env', 'DEPLOY_USER') }}"
+    ansible_ssh_private_key_file: "{{ lookup('env', 'DEPLOY_SSH_KEY_PATH') }}"
+    deploy_image: "{{ lookup('env', 'IMAGE_REF') }}"
+    deploy_image_tag: "{{ lookup('env', 'IMAGE_REF').split(':')[-1] }}"
+    deploy_registry: "{{ lookup('env', 'REGISTRY') }}"
+    deploy_registry_username: "{{ lookup('env', 'REGISTRY_USERNAME') }}"
+    deploy_registry_password: "{{ lookup('env', 'REGISTRY_PASSWORD') }}"
+  roles:
+    - role: docker_app

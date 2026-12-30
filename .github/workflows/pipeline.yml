@@ -1,4 +1,4 @@
-name: Pipeline T3
+name: Pipeline T4
 on:
   push:
     branches: [ "master", "t4" ]
@@ -197,6 +197,50 @@ jobs:
           set -euo pipefail
           rc_ref="${REGISTRY}/${GITHUB_REPOSITORY,,}:1.0.0-rc.${GITHUB_RUN_NUMBER}-SNAPSHOT"
           docker buildx imagetools create --tag "$rc_ref" "$IMAGE_REF"
+
+  deploy:
+    name: Deploy
+    needs: [build, tags]
+    runs-on: ubuntu-latest
+    env:
+      IMAGE_REF: ${{ needs.build.outputs.image-ref }}
+      # Поддерживаем как Secrets, так и Variables репозитория GitHub
+      DEPLOY_ADDRESS: ${{ secrets.DEPLOY_ADDRESS || vars.DEPLOY_ADDRESS }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER || vars.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || vars.DEPLOY_PORT || '22' }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY || vars.DEPLOY_SSH_KEY }}
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Install Ansible
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ansible
+
+      - name: Prepare SSH key
+        env:
+          DEPLOY_SSH_KEY_PATH: ${{ runner.temp }}/deploy_key
+        run: |
+          set -euo pipefail
+
+          ssh_key="${DEPLOY_SSH_KEY}"
+          if [[ "${ssh_key}" != *$'\n' ]]; then
+            ssh_key+=$'\n'
+          fi
+
+          printf '%s' "${ssh_key}" > "${DEPLOY_SSH_KEY_PATH}"
+          chmod 600 "${DEPLOY_SSH_KEY_PATH}"
+
+      - name: Deploy application with Ansible
+        working-directory: ansible
+        env:
+          DEPLOY_SSH_KEY_PATH: ${{ runner.temp }}/deploy_key
+          REGISTRY_USERNAME: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: ansible-playbook playbook.yml -i inventory.ini
 
 
 

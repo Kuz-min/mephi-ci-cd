@@ -1,0 +1,11 @@
+---
+container_name: short-link-service
+app_port: 8080
+container_port: 8080
+restart_policy: unless-stopped
+
+deploy_image: ""
+deploy_image_tag: ""
+deploy_registry: ghcr.io
+deploy_registry_username: ""
+deploy_registry_password: ""
