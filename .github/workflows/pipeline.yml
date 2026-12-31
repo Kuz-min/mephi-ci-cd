@@ -12,14 +12,14 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
-  static-analysis:
-    name: Static Analysis & Linting
+  lint:
+    name: Code Style & Linting
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository code
         uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up JDK 25
         uses: actions/setup-java@v5
@@ -31,6 +31,29 @@ jobs:
       - name: Run Spotless & Checkstyle
         run: mvn -B spotless:check checkstyle:check
 
+  secret-scan:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    name: Static Code Analysis (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
       - name: Run Semgrep
         run: |
           docker run --rm \
@@ -39,6 +62,22 @@ jobs:
             --entrypoint semgrep \
             semgrep/semgrep:1.190.0 \
             scan --config p/java --config p/security-audit --metrics=off --error ./src
+
+  sca:
+    name: Dependency Vulnerability Scan (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
 
       - name: Resolve Maven dependencies
         run: mvn -B dependency:go-offline
@@ -52,14 +91,9 @@ jobs:
             aquasec/trivy:0.77.0 \
             fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 pom.xml
 
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   unit-tests:
     name: Unit-tests
-    needs: static-analysis
+    needs: [lint, secret-scan, sast, sca]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository code
